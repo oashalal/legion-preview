@@ -1,0 +1,10 @@
+preview.example.com {
+	basic_auth {
+		# хэш: caddy hash-password
+		admin REPLACE_WITH_HASH
+	}
+	reverse_proxy 127.0.0.1:4173 {
+		# WebSocket в server.py принимает только localhost-origin
+		header_up Origin "^https://preview\.example\.com$" "http://localhost"
+	}
+}

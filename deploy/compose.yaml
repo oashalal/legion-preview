@@ -1,0 +1,34 @@
+name: legion-preview
+
+services:
+  preview:
+    image: ghcr.io/oashalal/legion-preview:${IMAGE_TAG:-latest}
+    pull_policy: always
+    restart: unless-stopped
+    ports:
+      # Приложение без авторизации: наружу напрямую не публиковать.
+      - "127.0.0.1:${PREVIEW_PORT:-4173}:4173"
+    environment:
+      ORIGIN_TTL_MINUTES: "${ORIGIN_TTL_MINUTES:-60}"
+      BAKE_TTL_MINUTES: "${BAKE_TTL_MINUTES:-15}"
+    volumes:
+      - cache:/app/.preview-cache
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      # /cache не обращается к внешнему сайту
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4173/cache"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  cache:
