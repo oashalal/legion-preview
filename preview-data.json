@@ -1,0 +1,138 @@
+{
+  "hero": {
+    "key": 1,
+    "nick": "Превью",
+    "cls": "paladin",
+    "level": 12,
+    "xp": 620,
+    "xpNext": 1000,
+    "coins": 1250,
+    "power": 840,
+    "stats": {"hp": 42, "atk": 42, "def": 42, "resist": 42, "crit": 9},
+    "mn": {"lv": 4, "xp": 35, "pick": 2, "obag": 1}
+  },
+  "bag": {
+    "size": 40,
+    "obag": 1,
+    "oreSize": 10,
+    "items": [
+      {"id": 1, "item": "pal_sun_mace", "enh": 4, "place": "worn", "slot": "weapon", "n": 1, "dur": 83},
+      {"id": 2, "item": "dragon_scale", "enh": 1, "place": "worn", "slot": "armor", "n": 1, "dur": 92},
+      {"id": 3, "item": "potion_small", "enh": 0, "place": "bag", "n": 8},
+      {"id": 4, "item": "potion_hp", "enh": 0, "place": "bag", "n": 4},
+      {"id": 5, "item": "witch_brew", "enh": 0, "place": "bag", "n": 2},
+      {"id": 6, "item": "spicy_stew", "enh": 0, "place": "bag", "n": 3},
+      {"id": 7, "item": "fried_pike", "enh": 0, "place": "bag", "n": 3},
+      {"id": 8, "item": "iron_sword", "enh": 0, "place": "bag", "n": 1},
+      {"id": 9, "item": "centurion_shield", "enh": 3, "place": "worn", "slot": "shield", "n": 1, "dur": 61},
+      {"id": 10, "item": "leather_armor", "enh": 0, "place": "bag", "n": 1},
+      {"id": 11, "item": "pal_winged_helm", "enh": 2, "place": "worn", "slot": "helmet", "n": 1},
+      {"id": 12, "item": "pal_sun_medal", "enh": 0, "place": "worn", "slot": "trinket", "n": 1},
+      {"id": 13, "item": "ore_iron", "enh": 0, "place": "ore", "n": 17},
+      {"id": 14, "item": "ore_copper", "enh": 0, "place": "ore", "n": 23},
+      {"id": 15, "item": "ore_gold", "enh": 0, "place": "ore", "n": 5},
+      {"id": 16, "item": "pal_guard_hammer", "enh": 6, "place": "bag", "n": 1, "dur": 37},
+      {"id": 17, "item": "oak_shield", "enh": 0, "place": "bag", "n": 1},
+      {"id": 18, "item": "enchant_star", "enh": 0, "place": "bag", "n": 8},
+      {"id": 19, "item": "enchant_sphere", "enh": 0, "place": "bag", "n": 5},
+      {"id": 20, "item": "aurus_seal_5", "enh": 0, "place": "bag", "n": 4},
+      {"id": 21, "item": "aurus_seal_9", "enh": 0, "place": "bag", "n": 3},
+      {"id": 22, "item": "aurus_seal_10", "enh": 0, "place": "bag", "n": 1},
+      {"id": 23, "item": "metamorph_seal", "enh": 0, "place": "bag", "n": 1},
+      {"id": 24, "item": "scroll_revive", "enh": 0, "place": "bag", "n": 2},
+      {"id": 25, "item": "rusty_sword", "enh": 2, "place": "bag", "n": 1},
+      {"id": 26, "item": "apollo_bow", "enh": 4, "place": "bag", "n": 1},
+      {"id": 27, "item": "storm_staff", "enh": 3, "place": "bag", "n": 1},
+      {"id": 28, "item": "silver_censer", "enh": 0, "place": "bag", "n": 1},
+      {"id": 29, "item": "rog_kris", "enh": 1, "place": "bag", "n": 1},
+      {"id": 30, "item": "nec_black_book", "enh": 5, "place": "bag", "n": 1},
+      {"id": 31, "item": "pal_templar_plate", "enh": 2, "place": "bag", "n": 1},
+      {"id": 32, "item": "miner_helmet", "enh": 0, "place": "bag", "n": 1},
+      {"id": 33, "item": "jack_lantern", "enh": 0, "place": "bag", "n": 1},
+      {"id": 34, "item": "honey_cake", "enh": 0, "place": "bag", "n": 7},
+      {"id": 35, "item": "candy_apple", "enh": 0, "place": "bag", "n": 9},
+      {"id": 36, "item": "ore_emerald", "enh": 0, "place": "ore", "n": 2},
+      {"id": 37, "item": "ore_crystal", "enh": 0, "place": "ore", "n": 6},
+      {"id": 38, "item": "ore_runestone", "enh": 0, "place": "ore", "n": 1}
+    ]
+  },
+  "members": [
+    {"hero": 2, "nick": "ЛунныйСтраж", "cls": "mage", "level": 11, "power": 790, "role": "lead", "online": true, "joined": "2026-01-04T10:00:00Z"},
+    {"hero": 3, "nick": "ТихийВорон", "cls": "rogue", "level": 9, "power": 610, "role": "trusted", "online": false, "seen": "2026-12-07T14:20:00Z", "joined": "2026-01-08T10:00:00Z"},
+    {"hero": 4, "nick": "Искра", "cls": "archer", "level": 8, "power": 530, "role": "novice", "online": true, "joined": "2026-01-10T10:00:00Z"},
+    {"hero": 5, "nick": "КаменныйЩит", "cls": "legionary", "level": 7, "power": 480, "role": "novice", "online": false, "seen": "2026-12-06T18:20:00Z", "joined": "2026-01-12T10:00:00Z"},
+    {"hero": 6, "nick": "ПепельныйФеникс", "cls": "priest", "level": 15, "power": 1210, "role": "trusted", "online": true, "joined": "2026-02-01T10:00:00Z"},
+    {"hero": 7, "nick": "СеверныйВетер", "cls": "legionary", "level": 14, "power": 1160, "role": "novice", "online": false, "seen": "2026-12-10T09:10:00Z", "joined": "2026-02-06T10:00:00Z"},
+    {"hero": 8, "nick": "МеднаяЛиса", "cls": "rogue", "level": 10, "power": 730, "role": "novice", "online": true, "joined": "2026-02-12T10:00:00Z"},
+    {"hero": 9, "nick": "ГрозовойМаг", "cls": "mage", "level": 13, "power": 1050, "role": "trusted", "online": false, "seen": "2026-12-11T20:00:00Z", "joined": "2026-02-15T10:00:00Z"},
+    {"hero": 10, "nick": "ЗолотаяСтрела", "cls": "archer", "level": 11, "power": 870, "role": "novice", "online": true, "joined": "2026-02-20T10:00:00Z"},
+    {"hero": 11, "nick": "Травница", "cls": "priest", "level": 9, "power": 660, "role": "novice", "online": false, "seen": "2026-12-09T17:00:00Z", "joined": "2026-02-23T10:00:00Z"},
+    {"hero": 12, "nick": "КрасныйЩит", "cls": "paladin", "level": 12, "power": 930, "role": "trusted", "online": true, "joined": "2026-03-01T10:00:00Z"},
+    {"hero": 13, "nick": "СумеречныйПисарь", "cls": "necromancer", "level": 16, "power": 1290, "role": "novice", "online": true, "joined": "2026-03-06T10:00:00Z"}
+  ],
+  "account": {
+    "account": {"login": "preview", "displayName": "Игрок превью"},
+    "access": true,
+    "roles": ["player"],
+    "can": ["style.preview"],
+    "premium": {"tier": 0}
+  },
+  "channels": {
+    "legion": {"displayName": "Легион", "heroes": 13},
+    "cats": {"displayName": "Котики", "heroes": 11},
+    "monkeys": {"displayName": "Обезьяны", "heroes": 10},
+    "veggies": {"displayName": "Овощи", "heroes": 9},
+    "42brothers": {"displayName": "42 Братухи", "heroes": 8},
+    "cherts": {"displayName": "Чертики", "heroes": 7},
+    "ugabugi": {"displayName": "Уга-Буги", "heroes": 6}
+  },
+  "homeChannel": "legion",
+  "chatRooms": [{"id": "w", "name": "Мир"}, {"id": "t", "name": "Торговля"}],
+  "guild": {
+    "id": 1, "name": "Стражи Легиона", "tag": "LEG", "emblem": "e1", "level": 8,
+    "limit": 30, "open": true, "minLevel": 1, "descr": "Гильдия для превью интерфейса.",
+    "notice": "Добро пожаловать!", "xp": 4200, "requests": 0
+  },
+  "guildMembership": {"role": "leader", "online": true, "joined": "2026-01-02T10:00:00Z"},
+  "otherGuilds": [
+    {"id": 2, "name": "Северный Ветер", "tag": "WIN", "emblem": "e4", "level": 12, "members": 18, "limit": 30, "open": false, "minLevel": 8, "leader": "БелыйВолк"},
+    {"id": 3, "name": "Охотники за золотом", "tag": "GOL", "emblem": "e7", "level": 5, "members": 9, "limit": 20, "open": true, "minLevel": 3, "leader": "МонетныйДождь"}
+  ],
+  "guildLog": {
+    "rows": [
+      {"id": 1, "at": "2026-12-07T11:00:00Z", "kind": "guild", "text": "Гильдия получила новый уровень."},
+      {"id": 2, "at": "2026-12-06T18:00:00Z", "kind": "member", "text": "Искра вступила в гильдию."}
+    ],
+    "more": false
+  },
+  "post": {
+    "tab": "system",
+    "letters": [
+      {"id": 101, "at": "2026-12-07T12:00:00Z", "kind": "system", "from": "Игра", "title": "Награда за вход", "text": "Забери ежедневную награду.", "coins": 250, "items": [], "read": false},
+      {"id": 102, "at": "2026-12-07T10:30:00Z", "kind": "guild", "from": "Стражи Легиона", "title": "Новости гильдии", "text": "Сегодня собираемся на арену.", "coins": 0, "items": [], "read": false}
+    ],
+    "unread": {"system": 1, "fight": 0, "guild": 1, "player": 0},
+    "more": false, "total": 2, "max": 20
+  },
+  "squad": {"id": 11, "tag": "LEG", "members": [1, 2]},
+  "arena": {
+    "me": {
+      "rating": 1000,
+      "today": {"left": 5, "max": 5, "price": 0, "buy": 0, "wins": 2, "got": [], "resetAt": 0},
+      "refresh": {"left": 3, "free": 3, "price": 0},
+      "canAttack": true, "def": [1, 2, null, null, null], "invites": [], "newDef": 0
+    },
+    "loc": "colosseum",
+    "offers": [
+      {"key": 21, "tag": "RED", "rating": 980, "win": 2, "lose": 1, "test": true, "def": [12, 4]},
+      {"key": 22, "tag": "FOX", "rating": 1040, "win": 4, "lose": 2, "test": true, "def": [8, 3, 11]},
+      {"key": 23, "tag": "ASH", "rating": 1120, "win": 5, "lose": 3, "test": true, "def": [6, 9, 13]},
+      {"key": 24, "tag": "WIN", "rating": 1010, "win": 3, "lose": 2, "test": true, "def": [7, 5, 10]}
+    ],
+    "rules": {"minLevel": 1, "steps": [{"wins": 3, "coins": 100, "spheres": 1}, {"wins": 5, "coins": 250, "spheres": 2}]},
+    "week": {"endAt": 0, "last": false, "me": {"place": 12, "pts": 44}, "list": [], "prizes": []},
+    "mine": []
+  },
+  "arenaLog": {"wins": 2, "losses": 1, "isNew": false, "rows": []},
+  "lookingForSquad": [4, 6, 12, 13]
+}

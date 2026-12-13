@@ -1,0 +1,14 @@
+services:
+  preview:
+    build: .
+    image: legion-preview:local
+    ports:
+      - "127.0.0.1:${PREVIEW_PORT:-4173}:4173"
+    environment:
+      ORIGIN_TTL_MINUTES: "${ORIGIN_TTL_MINUTES:-60}"
+      BAKE_TTL_MINUTES: "${BAKE_TTL_MINUTES:-15}"
+    volumes:
+      - cache:/app/.preview-cache
+
+volumes:
+  cache:
