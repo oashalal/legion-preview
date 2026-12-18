@@ -34,7 +34,7 @@ ORIGIN = "https://legiongame.gg"
 BAKE_ORIGIN = "https://storage.yandexcloud.net/legion-next-bake/b/"
 BAKE_PATH = "/next/b/"
 CACHE_PATH = "/cache"
-LIVE_PATH = "/api/next/live"
+LIVE_PATH = "/api/live"
 LOCAL_ORIGIN = re.compile(r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?")
 CORS_HEADERS = {"accept", "authorization", "content-type", "x-requested-with"}
 STATIC_SUFFIXES = (".js", ".css", ".json", ".webp", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".woff", ".woff2", ".ttf")
@@ -390,14 +390,18 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
         if urlparse(self.path).path == CACHE_PATH:
             self.reset_cache()
             return
-        if self.path.startswith("/api/next/auth/logout"):
+        path = urlparse(self.path).path
+        if path in {"/api/auth/logout", "/api/next/auth/logout"}:
             self.send_json({"ok": True})
             return
-        if self.path.startswith("/api/next/play/"):
+        if path.startswith(("/api/play/", "/api/next/play/")):
             self.send_json({"ok": True})
             return
-        if self.path.startswith("/api/next/cmd"):
+        if path in {"/api/cmd", "/api/next/cmd"}:
             self.send_json({"ok": True, "data": {}})
+            return
+        if path in {"/api/err", "/api/next/err"}:
+            self.send_json({"ok": True})
             return
         self.send_json({"ok": True})
 
@@ -466,10 +470,34 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
         if path == CACHE_PATH:
             self.send_cache_page(parse_qs(parsed.query).get("cleared") == ["1"])
             return
-        if path == LIVE_PATH:
+        if path in {LIVE_PATH, "/api/next/live"}:
             self.serve_live()
             return
         query = parse_qs(parsed.query)
+
+        # The current client uses the unprefixed API routes. Keep the legacy
+        # routes available while sharing their fixture-backed implementations.
+        aliases = {
+            "/api/w/hero/view": "/api/next/w/hero/view",
+            "/api/w/hero/bag": "/api/next/w/hero/bag",
+            "/api/w/hero/info": "/api/next/w/hero/info",
+            "/api/w/hero/skills": "/api/next/w/hero/skills",
+            "/api/w/hero/store": "/api/next/w/hero/store",
+            "/api/hero/journal": "/api/next/hero/journal",
+            "/api/post/count": "/api/next/post/count",
+            "/api/post": "/api/next/post",
+            "/api/guild": "/api/next/guild",
+            "/api/guild/members": "/api/next/guild/members",
+            "/api/guild/requests": "/api/next/guild/requests",
+            "/api/guild/log": "/api/next/guild/log",
+            "/api/guilds": "/api/next/guilds",
+            "/api/arena": "/api/next/arena",
+            "/api/arena/invite": "/api/next/arena/invite",
+            "/api/arena/week": "/api/next/arena/week",
+            "/api/arena/log": "/api/next/arena/log",
+        }
+        path = aliases.get(path, path)
+
         if path == "/api/me":
             channels = [{"login": login, "displayName": channel["displayName"]}
                         for login, channel in CHANNELS.items()]
@@ -479,7 +507,7 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
             })
             return
 
-        if path.startswith("/api/next/channels/"):
+        if path.startswith("/api/channels/") or path.startswith("/api/next/channels/"):
             channel = CHANNELS.get(path.rsplit("/", 1)[-1])
             if channel is None:
                 self.send_json({}, 404)
@@ -487,8 +515,17 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
             self.send_json({"channel": channel})
             return
 
-        if path == "/api/next/top-channels" or path == "/api/next/channels":
+        if path == "/api/top-channels" or path == "/api/next/top-channels":
             self.send_json({"channels": list(CHANNELS.values())})
+            return
+        if path in {"/api/channels", "/api/next/channels"}:
+            channels = [
+                {"login": login, "displayName": channel["displayName"],
+                 "style": channel["style"], "heroes": channel.get("heroes", 0)}
+                for login, channel in CHANNELS.items()
+                if not query.get("q") or query["q"][0].casefold() in login.casefold()
+            ]
+            self.send_json(response({"channels": channels, "next": None}))
             return
 
         if path == "/api/next/w/hero/view":
@@ -506,23 +543,41 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
             return
         if path == "/api/next/post/count":
             unread = sum(POST["unread"].values())
-            self.send_json({"unread": unread})
+            self.send_json(response({"unread": unread, "level": HERO["level"]}))
             return
         if path == "/api/next/post":
             self.send_json(response(POST))
             return
         if path == "/api/next/hero/journal":
-            self.send_json(response({"rows": [], "more": False}))
+            self.send_json(response({"rows": [], "more": False, "next": None}))
+            return
+        if path == "/api/next/w/hero/skills":
+            self.send_json(response({
+                "cls": HERO["cls"], "heroCls": HERO["cls"], "level": HERO["level"],
+                "points": 1, "free": 0, "steps": {}, "eq": {"ab": None, "ult": None},
+                "sets": [None, None, None], "si": 0,
+                "tokens": {"n": 0, "got": 0, "cap": 130}, "reset": 0,
+            }))
+            return
+        if path == "/api/next/w/hero/store":
+            self.send_json(response({"size": 30, "buys": 0, "coins": HERO["coins"],
+                                     "items": [], "ores": []}))
+            return
+        if path == "/api/hero/ach":
+            self.send_json(response({"got": {}, "level": HERO["level"], "rar": 0,
+                                     "inGuild": True, "arenaWins": ARENA["me"]["today"]["wins"],
+                                     "title": None, "seenAt": 0, "pins": [], "own": []}))
             return
         if path == "/api/next/guild":
             self.send_json(response({"hero": HERO["key"], "level": HERO["level"], "guild": GUILD,
-                                     "role": MEMBERS[0]["role"], "tasks": []}))
+                                     "role": MEMBERS[0]["role"], "invites": [], "applied": [],
+                                     "rejoinAt": None, "createAt": None, "tasks": []}))
             return
         if path == "/api/next/guild/members":
             self.send_json(response({"guild": GUILD, "members": MEMBERS}))
             return
         if path == "/api/next/guild/requests":
-            self.send_json(response([]))
+            self.send_json(response({"list": []}))
             return
         if path == "/api/next/guilds":
             self.send_json(response({"guilds": [GUILD, *PREVIEW_DATA["otherGuilds"]], "more": False}))
@@ -531,8 +586,12 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
             self.send_json(response(PREVIEW_DATA["guildLog"]))
             return
         if path == "/api/next/arena":
-            me = {**ARENA["me"], **HERO_SUMMARY, "hero": True, "squad": SQUAD}
+            me = {**ARENA["me"], **HERO_SUMMARY, "cls": HERO["cls"],
+                  "hero": True, "squad": SQUAD}
             self.send_json(response({**ARENA, "me": me, "offers": ARENA_OFFERS}))
+            return
+        if path == "/api/next/arena/week":
+            self.send_json(response(ARENA["week"]))
             return
         if path == "/api/next/arena/invite":
             prefix = query.get("q", [""])[0].strip().casefold()
@@ -546,11 +605,30 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
             squad = {**SQUAD, "lead": SQUAD_MEMBERS[0]["nick"]}
             self.send_json(response({"squad": squad, "online": online, "waiting": []}))
             return
-        if path.startswith("/api/next/arena/"):
+        if path == "/api/next/arena/log":
             self.send_json(response(PREVIEW_DATA["arenaLog"]))
             return
 
-        if path.startswith("/api/next/"):
+        if path.startswith("/api/arena/"):
+            self.send_json(response(PREVIEW_DATA["arenaLog"]))
+            return
+
+        if path == "/api/news" or path == "/api/news/mine":
+            self.send_json(response({"rows": [], "news": [], "more": False, "next": None}))
+            return
+        if path.startswith("/api/news/"):
+            self.send_json(response({"comments": [], "replies": [], "more": False, "next": None}))
+            return
+
+        if path.startswith(("/api/chat/", "/api/friends")):
+            self.send_json(response({}))
+            return
+
+        if path.startswith("/api/world/"):
+            self.send_json({"ok": False, "error": "Мир недоступен в превью"}, 404)
+            return
+
+        if path.startswith("/api/"):
             self.send_json({"ok": False, "error": "Not found"}, 404)
             return
 
