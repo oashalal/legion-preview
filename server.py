@@ -470,7 +470,7 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
             self.serve_live()
             return
         query = parse_qs(parsed.query)
-        if path == "/api/next/me":
+        if path == "/api/me":
             channels = [{"login": login, "displayName": channel["displayName"]}
                         for login, channel in CHANNELS.items()]
             self.send_json({
