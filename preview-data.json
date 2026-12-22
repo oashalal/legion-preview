@@ -8,6 +8,7 @@
     "xpNext": 1000,
     "coins": 1250,
     "power": 840,
+    "pl": {"t": "edge", "x": 1910, "y": 2000},
     "stats": {"hp": 42, "atk": 42, "def": 42, "resist": 42, "crit": 9},
     "mn": {"lv": 4, "xp": 35, "pick": 2, "obag": 1}
   },

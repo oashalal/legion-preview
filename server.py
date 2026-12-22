@@ -568,6 +568,18 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
                                      "inGuild": True, "arenaWins": ARENA["me"]["today"]["wins"],
                                      "title": None, "seenAt": 0, "pins": [], "own": []}))
             return
+        if path == "/api/group":
+            self.send_json(response({
+                "g": SQUAD["id"], "me": HERO["key"], "lead": SQUAD["lead"],
+                "members": [
+                    {"hero": member["key"], "nick": member["nick"], "level": member["level"],
+                     "cls": member["cls"], "look": None, "here": True}
+                    for member in SQUAD_MEMBERS
+                ],
+                "pl": None, "mv": 0, "inv": [],
+            }))
+            return
+
         if path == "/api/next/guild":
             self.send_json(response({"hero": HERO["key"], "level": HERO["level"], "guild": GUILD,
                                      "role": MEMBERS[0]["role"], "invites": [], "applied": [],
@@ -624,8 +636,31 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
             self.send_json(response({}))
             return
 
-        if path.startswith("/api/world/"):
-            self.send_json({"ok": False, "error": "Мир недоступен в превью"}, 404)
+        if path == "/api/world/main":
+            world = {
+                "world": {"id": "main", "map": "m1", "season": 1, "mode": "offline", "params": {}},
+                "rev": 1,
+                "owners": {},
+                "space": 0,
+                "phase": "season",
+                "startedAt": 1797032934731,
+                "planEnd": None,
+                "closed": [],
+            }
+            etag = '"main-1"'
+            if self.headers.get("If-None-Match") == etag:
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            raw = json.dumps(world, ensure_ascii=False).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("ETag", etag)
+            self.end_headers()
+            self.send_body(raw)
             return
 
         if path.startswith("/api/"):
@@ -651,7 +686,8 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
             return
 
         # Client-side routes are handled by the embedded application shell.
-        if path == "/" or re.match(r"^/c/[a-z0-9_]{1,25}(?:/(?:news|map))?/?$", path, re.IGNORECASE):
+        if (path in {"/", "/map", "/news"}
+                or re.match(r"^/c/[a-z0-9_]{1,25}(?:/map)?/?$", path, re.IGNORECASE)):
             self.send_index()
             return
 
