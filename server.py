@@ -55,6 +55,12 @@ def ttl_minutes(name, default):
 ORIGIN_TTL_MINUTES = ttl_minutes("ORIGIN_TTL_MINUTES", 60)
 BAKE_TTL_MINUTES = ttl_minutes("BAKE_TTL_MINUTES", 15)
 
+# The town day/night cycle of the client: 100 minutes counted from the Unix epoch
+# (dawn 10, day 50, evening 10, night 30). Values are the middle of each part.
+DAY_CYCLE_MS = 100 * 60_000
+DAY_PARTS_MS = {name: minute * 60_000 for name, minute in
+                {"dawn": 5, "day": 35, "eve": 65, "night": 85}.items()}
+
 
 def is_fresh(mtime, minutes, now):
     return minutes > 0 and mtime + minutes * 60 > now
@@ -154,6 +160,10 @@ CHANNELS = {
 }
 POST = PREVIEW_DATA["post"]
 
+for login, channel in CHANNELS.items():
+    if channel.get("daytime") not in {None, *DAY_PARTS_MS}:
+        raise SystemExit(f"Channel {login}: daytime must be one of {', '.join(DAY_PARTS_MS)}")
+
 PLAYERS = {
     member["hero"]: {
         "key": member["hero"],
@@ -199,11 +209,24 @@ def response(data):
     return {"ok": True, "data": data}
 
 
+def town_now(login):
+    """Server time for the town clock, shifted to the channel's time of day."""
+    now = int(time() * 1000)
+    part = CHANNELS.get(login, {}).get("daytime") if isinstance(login, str) else None
+    if part is None:
+        return now
+    return now - now % DAY_CYCLE_MS + DAY_PARTS_MS[part]
+
+
 def live_reply(message):
     if not isinstance(message, dict):
         return None
     kind = message.get("t")
     room = message.get("room")
+    # An empty town frame: no other heroes, only the clock. Districts and the
+    # mine send the same request with "place" and are not emulated.
+    if kind == "town" and "place" not in message:
+        return {"k": "tf", "d": [], "me": HERO["key"], "now": town_now(message.get("ch"))}
     if kind == "chat":
         return {
             "k": "ci",
