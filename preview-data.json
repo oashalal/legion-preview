@@ -79,13 +79,13 @@
     "premium": {"tier": 0}
   },
   "channels": {
-    "legion": {"displayName": "Легион", "heroes": 13},
-    "cats": {"displayName": "Котики", "heroes": 11},
-    "monkeys": {"displayName": "Обезьяны", "heroes": 10},
-    "veggies": {"displayName": "Овощи", "heroes": 9},
-    "42brothers": {"displayName": "42 Братухи", "heroes": 8},
-    "cherts": {"displayName": "Чертики", "heroes": 7},
-    "ugabugi": {"displayName": "Уга-Буги", "heroes": 6}
+    "legion": {"displayName": "Легион", "heroes": 13, "daytime": "day"},
+    "cats": {"displayName": "Котики", "heroes": 11, "daytime": "dawn"},
+    "monkeys": {"displayName": "Обезьяны", "heroes": 10, "daytime": "eve"},
+    "veggies": {"displayName": "Овощи", "heroes": 9, "daytime": "day"},
+    "42brothers": {"displayName": "42 Братухи", "heroes": 8, "daytime": "night"},
+    "cherts": {"displayName": "Чертики", "heroes": 7, "daytime": "night"},
+    "ugabugi": {"displayName": "Уга-Буги", "heroes": 6, "daytime": "eve"}
   },
   "homeChannel": "legion",
   "chatRooms": [{"id": "w", "name": "Мир"}, {"id": "t", "name": "Торговля"}],
