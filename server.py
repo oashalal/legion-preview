@@ -52,6 +52,31 @@ def ttl_minutes(name, default):
     return int(value)
 
 
+def is_same_origin(origin, host):
+    parsed_origin = urlparse(origin)
+    if (parsed_origin.scheme not in {"http", "https"} or not parsed_origin.hostname
+            or parsed_origin.username is not None or parsed_origin.password is not None
+            or parsed_origin.path or parsed_origin.params or parsed_origin.query
+            or parsed_origin.fragment):
+        return False
+
+    parsed_host = urlparse("//" + host)
+    if (not parsed_host.hostname or parsed_host.username is not None
+            or parsed_host.password is not None or parsed_host.path):
+        return False
+
+    try:
+        default_port = 443 if parsed_origin.scheme == "https" else 80
+        origin_port = parsed_origin.port or default_port
+        host_port = parsed_host.port or default_port
+    except ValueError:
+        return False
+
+    return (parsed_origin.hostname.rstrip(".").casefold(), origin_port) == (
+        parsed_host.hostname.rstrip(".").casefold(), host_port
+    )
+
+
 ORIGIN_TTL_MINUTES = ttl_minutes("ORIGIN_TTL_MINUTES", 60)
 BAKE_TTL_MINUTES = ttl_minutes("BAKE_TTL_MINUTES", 15)
 
@@ -439,7 +464,12 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
             self.send_error(400)
             return
 
-        protocol = ServerProtocol(origins=[LOCAL_ORIGIN, None], max_size=65536)
+        origin = self.headers.get("Origin")
+        if origin is not None and not is_same_origin(origin, self.headers.get("Host", "")):
+            self.send_error(403, "WebSocket origin does not match request host")
+            return
+
+        protocol = ServerProtocol(origins=[origin, None], max_size=65536)
         request = WebSocketRequest(self.path, Headers(self.headers.raw_items()))
         # Feed the HTTP request already read by BaseHTTPRequestHandler before frames.
         protocol.receive_data(request.serialize())
