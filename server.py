@@ -2,8 +2,8 @@
 """Local preview server for the static Legion game interface.
 
 The original frontend expects the game's API to be present.  This server
-provides a small read-only preview account and enough API responses to open
-the protected game screens locally.
+provides a local preview account with every permission and serves the game
+screens; API emulation and its in-memory state live in game.py.
 """
 
 from http import HTTPStatus
@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from contextlib import suppress
-from threading import Lock
+from threading import Lock, RLock
 from time import time
 from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
@@ -29,17 +29,19 @@ from websockets.http11 import Request as WebSocketRequest
 from websockets.protocol import OPEN
 from websockets.server import ServerProtocol
 
+from game import Game
+
 
 ORIGIN = "https://legiongame.gg"
 BAKE_ORIGIN = "https://storage.yandexcloud.net/legion-next-bake/b/"
 BAKE_PATH = "/next/b/"
 CACHE_PATH = "/cache"
 LIVE_PATH = "/api/live"
+MAX_BODY = 65536
 LOCAL_ORIGIN = re.compile(r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?")
 CORS_HEADERS = {"accept", "authorization", "content-type", "x-requested-with"}
 STATIC_SUFFIXES = (".js", ".css", ".json", ".webp", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".woff", ".woff2", ".ttf")
 CACHE_DIR = Path(__file__).resolve().parent / ".preview-cache"
-DATA_FILE = Path(__file__).resolve().parent / "preview-data.json"
 CACHE_LOCK = Lock()
 CACHE_GENERATION = 0
 CACHE_RESET_TOKEN = secrets.token_urlsafe(32)
@@ -79,13 +81,6 @@ def is_same_origin(origin, host):
 
 ORIGIN_TTL_MINUTES = ttl_minutes("ORIGIN_TTL_MINUTES", 60)
 BAKE_TTL_MINUTES = ttl_minutes("BAKE_TTL_MINUTES", 15)
-
-# The town day/night cycle of the client: 100 minutes counted from the Unix epoch
-# (dawn 10, day 50, evening 10, night 30). Values are the middle of each part.
-DAY_CYCLE_MS = 100 * 60_000
-DAY_PARTS_MS = {name: minute * 60_000 for name, minute in
-                {"dawn": 5, "day": 35, "eve": 65, "night": 85}.items()}
-
 
 def is_fresh(mtime, minutes, now):
     return minutes > 0 and mtime + minutes * 60 > now
@@ -151,118 +146,52 @@ def cache_stats():
 
 
 try:
-    with DATA_FILE.open(encoding="utf-8") as data_file:
-        PREVIEW_DATA = json.load(data_file)
-except (OSError, ValueError) as error:
-    raise SystemExit(f"Cannot load {DATA_FILE}: {error}") from error
-
-BAG = PREVIEW_DATA["bag"]
-BAG["used"] = sum(item["place"] == "bag" for item in BAG["items"])
-ITEMS = {str(item["id"]): item for item in BAG["items"]}
-HERO = {
-    **PREVIEW_DATA["hero"],
-    "bagUsed": BAG["used"],
-    "bagSize": BAG["size"],
-    "gear": {
-        item["slot"]: {field: item[field] for field in ("id", "item", "enh")}
-        for item in BAG["items"] if item["place"] == "worn"
-    },
-}
-HERO_SUMMARY = {field: HERO[field] for field in ("key", "nick", "cls", "level", "power")}
-MEMBERS = [
-    {
-        "hero": HERO["key"],
-        **{field: HERO[field] for field in ("nick", "cls", "level", "power")},
-        **PREVIEW_DATA["guildMembership"],
-    },
-    *PREVIEW_DATA["members"],
-]
-GUILD = {**PREVIEW_DATA["guild"], "members": len(MEMBERS), "leader": HERO["nick"]}
-HOME_CHANNEL = PREVIEW_DATA["homeChannel"]
-CHANNELS = {
-    login: {"login": login, "style": login, **channel}
-    for login, channel in PREVIEW_DATA["channels"].items()
-}
-POST = PREVIEW_DATA["post"]
-
-for login, channel in CHANNELS.items():
-    if channel.get("daytime") not in {None, *DAY_PARTS_MS}:
-        raise SystemExit(f"Channel {login}: daytime must be one of {', '.join(DAY_PARTS_MS)}")
-
-PLAYERS = {
-    member["hero"]: {
-        "key": member["hero"],
-        **{field: member[field] for field in ("nick", "cls", "level", "power")},
-    }
-    for member in MEMBERS
-}
+    GAME = Game()
+except (OSError, ValueError, KeyError) as error:
+    raise SystemExit(f"Cannot load preview data: {error}") from error
 
 
-def arena_team(keys):
-    return [
-        {
-            **PLAYERS[key],
-            "lead": index == 0,
-            "style": HOME_CHANNEL,
-            "card": {"power": PLAYERS[key]["power"]},
-            "gear": HERO["gear"] if key == HERO["key"] else {},
-        }
-        for index, key in enumerate(keys)
-    ]
+class LiveConnection:
+    """A live socket that accepts frames from its own thread and from others."""
+
+    def __init__(self, protocol, wfile):
+        self.protocol = protocol
+        self.wfile = wfile
+        self.lock = RLock()
+        self.subscriptions = set()
+
+    def flush(self):
+        with self.lock:
+            self.wfile.write(b"".join(self.protocol.data_to_send()))
+
+    def send(self, event):
+        with self.lock:
+            if self.protocol.state is OPEN:
+                self.protocol.send_text(json.dumps(event, ensure_ascii=False).encode())
+                self.flush()
 
 
-SQUAD_DATA = PREVIEW_DATA["squad"]
-SQUAD_MEMBERS = arena_team(SQUAD_DATA["members"])
-SQUAD = {
-    "id": SQUAD_DATA["id"], "tag": SQUAD_DATA["tag"], "lead": SQUAD_MEMBERS[0]["key"],
-    "members": SQUAD_MEMBERS, "power": sum(member["power"] for member in SQUAD_MEMBERS),
-    "full": len(SQUAD_MEMBERS) >= 5,
-}
-ARENA = PREVIEW_DATA["arena"]
-ARENA_OFFERS = []
-for offer in ARENA["offers"]:
-    team = arena_team(offer["def"])
-    ARENA_OFFERS.append({
-        **offer, "def": team, "lead": team[0]["nick"],
-        "power": sum(member["power"] for member in team),
-    })
-
-CHAT_ROOMS = PREVIEW_DATA["chatRooms"]
+CONNECTIONS = set()
+CONNECTIONS_LOCK = Lock()
 
 
-def response(data):
-    return {"ok": True, "data": data}
+def broadcast(frames):
+    """Send (topic, frame) pairs; a None topic goes to every connection."""
+    with CONNECTIONS_LOCK:
+        connections = list(CONNECTIONS)
+    for topic, frame in frames:
+        for connection in connections:
+            if topic is None or topic in connection.subscriptions:
+                with suppress(OSError):
+                    connection.send(frame)
 
 
-def town_now(login):
-    """Server time for the town clock, shifted to the channel's time of day."""
-    now = int(time() * 1000)
-    part = CHANNELS.get(login, {}).get("daytime") if isinstance(login, str) else None
-    if part is None:
-        return now
-    return now - now % DAY_CYCLE_MS + DAY_PARTS_MS[part]
+GAME.deliver = broadcast
 
 
-def live_reply(message):
-    if not isinstance(message, dict):
-        return None
-    kind = message.get("t")
-    room = message.get("room")
-    # An empty town frame: no other heroes, only the clock. Districts and the
-    # mine send the same request with "place" and are not emulated.
-    if kind == "town" and "place" not in message:
-        return {"k": "tf", "d": [], "me": HERO["key"], "now": town_now(message.get("ch"))}
-    if kind == "chat":
-        return {
-            "k": "ci",
-            "me": {"acc": HERO["key"], "nick": HERO["nick"], "lvl": HERO["level"]},
-            "rooms": CHAT_ROOMS,
-        }
-    if kind in ("copen", "cmore") and any(chat_room["id"] == room for chat_room in CHAT_ROOMS):
-        return {"k": "cf" if kind == "copen" else "cp", "room": room, "msgs": [], "more": False}
-    if kind == "csay":
-        return {"k": "cno", "req": message.get("req"), "error": "Чат в превью доступен только для чтения"}
-    return None
+def api_path(path):
+    """Every API route is also available under the /api/next prefix."""
+    return "/api/" + path.removeprefix("/api/next/") if path.startswith("/api/next/") else path
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -434,24 +363,34 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def read_body(self):
+        """The request body as a JSON object, or None when it is too large."""
+        size = self.headers.get("Content-Length", "0")
+        if not re.fullmatch(r"[0-9]{1,6}", size) or int(size) > MAX_BODY:
+            return None
+        try:
+            body = json.loads(self.rfile.read(int(size)) or b"{}")
+        except (ValueError, RecursionError):
+            return {}
+        return body if isinstance(body, dict) else {}
+
     def do_POST(self):
-        if urlparse(self.path).path == CACHE_PATH:
+        path = urlparse(self.path).path
+        if path == CACHE_PATH:
             self.reset_cache()
             return
-        path = urlparse(self.path).path
-        if path in {"/api/auth/logout", "/api/next/auth/logout"}:
-            self.send_json({"ok": True})
+        body = self.read_body()
+        if body is None:
+            self.send_error(413)
             return
-        if path.startswith(("/api/play/", "/api/next/play/")):
-            self.send_json({"ok": True})
-            return
-        if path in {"/api/cmd", "/api/next/cmd"}:
-            self.send_json({"ok": True, "data": {}})
-            return
-        if path in {"/api/err", "/api/next/err"}:
-            self.send_json({"ok": True})
-            return
-        self.send_json({"ok": True})
+        path = api_path(path)
+        if path == "/api/cmd":
+            args = body.get("args", body)
+            status, payload = GAME.command(body.get("cmd"), args, body.get("req"))
+        else:
+            status, payload = GAME.post(path, body)
+        self.send_json(payload, status)
+        GAME.flush()
 
     def serve_live(self):
         if self.command != "GET" or not self.headers.get("Upgrade"):
@@ -478,24 +417,27 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
         protocol.send_response(handshake)
         self.close_connection = True
         self.log_request(handshake.status_code)
+        connection = None
         try:
             self.wfile.write(b"".join(protocol.data_to_send()))
             if handshake.status_code != HTTPStatus.SWITCHING_PROTOCOLS:
                 return
 
-            def send_event(event):
-                protocol.send_text(json.dumps(event, ensure_ascii=False).encode())
-
-            send_event({"k": "svc", "pause": {"on": False, "now": int(time() * 1000)}})
-            self.wfile.write(b"".join(protocol.data_to_send()))
+            connection = LiveConnection(protocol, self.wfile)
+            connection.send(GAME.service_frame())
+            with CONNECTIONS_LOCK:
+                CONNECTIONS.add(connection)
             message = bytearray()
             message_type = None
             while protocol.state is OPEN:
                 data = self.rfile.read1(65536)
                 if not data:
                     break
-                protocol.receive_data(data)
-                for frame in protocol.events_received():
+                with connection.lock:
+                    protocol.receive_data(data)
+                    frames = protocol.events_received()
+                    connection.flush()
+                for frame in frames:
                     if frame.opcode in (OP_TEXT, OP_BINARY):
                         message_type = frame.opcode
                         message.clear()
@@ -507,12 +449,15 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
                             payload = json.loads(message.decode())
                         except (ValueError, RecursionError):
                             continue
-                        reply = live_reply(payload)
-                        if reply is not None:
-                            send_event(reply)
-                self.wfile.write(b"".join(protocol.data_to_send()))
+                        for reply in GAME.live(payload, connection.subscriptions):
+                            connection.send(reply)
+                        GAME.flush()
         except OSError:
             pass
+        finally:
+            if connection is not None:
+                with CONNECTIONS_LOCK:
+                    CONNECTIONS.discard(connection)
 
     def do_HEAD(self):
         self.do_GET()
@@ -526,181 +471,19 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
         if path in {LIVE_PATH, "/api/next/live"}:
             self.serve_live()
             return
-        query = parse_qs(parsed.query)
-
-        # The current client uses the unprefixed API routes. Keep the legacy
-        # routes available while sharing their fixture-backed implementations.
-        aliases = {
-            "/api/w/hero/view": "/api/next/w/hero/view",
-            "/api/w/hero/bag": "/api/next/w/hero/bag",
-            "/api/w/hero/info": "/api/next/w/hero/info",
-            "/api/w/hero/skills": "/api/next/w/hero/skills",
-            "/api/w/hero/store": "/api/next/w/hero/store",
-            "/api/hero/journal": "/api/next/hero/journal",
-            "/api/post/count": "/api/next/post/count",
-            "/api/post": "/api/next/post",
-            "/api/guild": "/api/next/guild",
-            "/api/guild/members": "/api/next/guild/members",
-            "/api/guild/requests": "/api/next/guild/requests",
-            "/api/guild/log": "/api/next/guild/log",
-            "/api/guilds": "/api/next/guilds",
-            "/api/arena": "/api/next/arena",
-            "/api/arena/invite": "/api/next/arena/invite",
-            "/api/arena/week": "/api/next/arena/week",
-            "/api/arena/log": "/api/next/arena/log",
-        }
-        path = aliases.get(path, path)
-
-        if path == "/api/me":
-            channels = [{"login": login, "displayName": channel["displayName"]}
-                        for login, channel in CHANNELS.items()]
-            self.send_json({
-                **PREVIEW_DATA["account"], "mine": channels,
-                "last": {"login": HOME_CHANNEL, "displayName": CHANNELS[HOME_CHANNEL]["displayName"]},
-            })
-            return
-
-        if path.startswith("/api/channels/") or path.startswith("/api/next/channels/"):
-            channel = CHANNELS.get(path.rsplit("/", 1)[-1])
-            if channel is None:
-                self.send_json({}, 404)
-                return
-            self.send_json({"channel": channel})
-            return
-
-        if path == "/api/top-channels" or path == "/api/next/top-channels":
-            self.send_json({"channels": list(CHANNELS.values())})
-            return
-        if path in {"/api/channels", "/api/next/channels"}:
-            channels = [
-                {"login": login, "displayName": channel["displayName"],
-                 "style": channel["style"], "heroes": channel.get("heroes", 0)}
-                for login, channel in CHANNELS.items()
-                if not query.get("q") or query["q"][0].casefold() in login.casefold()
-            ]
-            self.send_json(response({"channels": channels, "next": None}))
-            return
-
-        if path == "/api/next/w/hero/view":
-            self.send_json(response(HERO))
-            return
-        if path == "/api/next/w/hero/bag":
-            self.send_json(response(BAG))
-            return
-        if path == "/api/next/w/hero/info":
-            item = ITEMS.get(query.get("id", [""])[0])
-            if item is None:
-                self.send_json({"ok": False, "error": "Предмет не найден"}, 400)
-            else:
-                self.send_json(response({"item": item}))
-            return
-        if path == "/api/next/post/count":
-            unread = sum(POST["unread"].values())
-            self.send_json(response({"unread": unread, "level": HERO["level"]}))
-            return
-        if path == "/api/next/post":
-            self.send_json(response(POST))
-            return
-        if path == "/api/next/hero/journal":
-            self.send_json(response({"rows": [], "more": False, "next": None}))
-            return
-        if path == "/api/next/w/hero/skills":
-            self.send_json(response({
-                "cls": HERO["cls"], "heroCls": HERO["cls"], "level": HERO["level"],
-                "points": 1, "free": 0, "steps": {}, "eq": {"ab": None, "ult": None},
-                "sets": [None, None, None], "si": 0,
-                "tokens": {"n": 0, "got": 0, "cap": 130}, "reset": 0,
-            }))
-            return
-        if path == "/api/next/w/hero/store":
-            self.send_json(response({"size": 30, "buys": 0, "coins": HERO["coins"],
-                                     "items": [], "ores": []}))
-            return
-        if path == "/api/hero/ach":
-            self.send_json(response({"got": {}, "level": HERO["level"], "rar": 0,
-                                     "inGuild": True, "arenaWins": ARENA["me"]["today"]["wins"],
-                                     "title": None, "seenAt": 0, "pins": [], "own": []}))
-            return
-        if path == "/api/group":
-            self.send_json(response({
-                "g": SQUAD["id"], "me": HERO["key"], "lead": SQUAD["lead"],
-                "members": [
-                    {"hero": member["key"], "nick": member["nick"], "level": member["level"],
-                     "cls": member["cls"], "look": None, "here": True}
-                    for member in SQUAD_MEMBERS
-                ],
-                "pl": None, "mv": 0, "inv": [],
-            }))
-            return
-
-        if path == "/api/next/guild":
-            self.send_json(response({"hero": HERO["key"], "level": HERO["level"], "guild": GUILD,
-                                     "role": MEMBERS[0]["role"], "invites": [], "applied": [],
-                                     "rejoinAt": None, "createAt": None, "tasks": []}))
-            return
-        if path == "/api/next/guild/members":
-            self.send_json(response({"guild": GUILD, "members": MEMBERS}))
-            return
-        if path == "/api/next/guild/requests":
-            self.send_json(response({"list": []}))
-            return
-        if path == "/api/next/guilds":
-            self.send_json(response({"guilds": [GUILD, *PREVIEW_DATA["otherGuilds"]], "more": False}))
-            return
-        if path == "/api/next/guild/log":
-            self.send_json(response(PREVIEW_DATA["guildLog"]))
-            return
-        if path == "/api/next/arena":
-            me = {**ARENA["me"], **HERO_SUMMARY, "cls": HERO["cls"],
-                  "hero": True, "squad": SQUAD}
-            self.send_json(response({**ARENA, "me": me, "offers": ARENA_OFFERS}))
-            return
-        if path == "/api/next/arena/week":
-            self.send_json(response(ARENA["week"]))
-            return
-        if path == "/api/next/arena/invite":
-            prefix = query.get("q", [""])[0].strip().casefold()
-            online = [
-                {**PLAYERS[member["hero"]], "asked": False,
-                 "st": "ищет отряд" if member["hero"] in PREVIEW_DATA["lookingForSquad"] else "в сети"}
-                for member in MEMBERS
-                if member["online"] and member["hero"] not in SQUAD_DATA["members"]
-                and member["nick"].casefold().startswith(prefix)
-            ]
-            squad = {**SQUAD, "lead": SQUAD_MEMBERS[0]["nick"]}
-            self.send_json(response({"squad": squad, "online": online, "waiting": []}))
-            return
-        if path == "/api/next/arena/log":
-            self.send_json(response(PREVIEW_DATA["arenaLog"]))
-            return
-
-        if path.startswith("/api/arena/"):
-            self.send_json(response(PREVIEW_DATA["arenaLog"]))
-            return
-
-        if path == "/api/news" or path == "/api/news/mine":
-            self.send_json(response({"rows": [], "news": [], "more": False, "next": None}))
-            return
-        if path.startswith("/api/news/"):
-            self.send_json(response({"comments": [], "replies": [], "more": False, "next": None}))
-            return
-
-        if path.startswith(("/api/chat/", "/api/friends")):
-            self.send_json(response({}))
-            return
-
+        path = api_path(path)
         if path == "/api/world/main":
             world = {
                 "world": {"id": "main", "map": "m1", "season": 1, "mode": "offline", "params": {}},
                 "rev": 1,
                 "owners": {},
-                "space": 0,
+                "space": 1,
                 "phase": "season",
                 "startedAt": 1797032934731,
                 "planEnd": None,
                 "closed": [],
             }
-            etag = '"main-1"'
+            etag = '"main-1-1"'
             if self.headers.get("If-None-Match") == etag:
                 self.send_response(304)
                 self.send_header("ETag", etag)
@@ -717,7 +500,8 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
             return
 
         if path.startswith("/api/"):
-            self.send_json({"ok": False, "error": "Not found"}, 404)
+            status, payload = GAME.get(path, parse_qs(parsed.query))
+            self.send_json(payload, status)
             return
 
         # Relative asset URLs on a direct channel load resolve below

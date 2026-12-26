@@ -2,4 +2,5 @@
 !Dockerfile
 !requirements.txt
 !server.py
+!game.py
 !preview-data.json

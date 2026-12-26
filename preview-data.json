@@ -5,12 +5,34 @@
     "cls": "paladin",
     "level": 12,
     "xp": 620,
+    "xpAt": 0,
     "xpNext": 1000,
     "coins": 1250,
     "power": 840,
     "pl": {"t": "edge", "x": 1910, "y": 2000},
-    "stats": {"hp": 42, "atk": 42, "def": 42, "resist": 42, "crit": 9},
-    "mn": {"lv": 4, "xp": 35, "pick": 2, "obag": 1}
+    "stats": {"hp": 420, "atk": 42, "def": 42, "resist": 42, "crit": 9},
+    "mn": {"lv": 4, "xp": 35, "pick": 2, "obag": 1, "hl": 0, "at": [1, 1]},
+    "hp": 380,
+    "sets": [
+      {"n": "Набор 1", "eq": {"weapon": 1, "armor": 2}},
+      {"n": "Набор 2", "eq": {}},
+      null
+    ],
+    "looks": {
+      "legion": {"style": "legion", "pick": {}, "owned": [], "sets": [null, null, null]},
+      "cats": {"style": "cats", "pick": {}, "owned": [], "sets": [null, null, null]},
+      "monkeys": {"style": "monkeys", "pick": {}, "owned": [], "sets": [null, null, null]},
+      "veggies": {"style": "veggies", "pick": {}, "owned": [], "sets": [null, null, null]},
+      "42brothers": {"style": "42brothers", "pick": {}, "owned": [], "sets": [null, null, null]},
+      "cherts": {"style": "cherts", "pick": {}, "owned": [], "sets": [null, null, null]},
+      "ugabugi": {"style": "ugabugi", "pick": {}, "owned": [], "sets": [null, null, null]}
+    },
+    "skFree": 0,
+    "tokens": 0,
+    "title": null,
+    "badges": [],
+    "achNew": 0,
+    "tv": {"n": 1, "left": null}
   },
   "bag": {
     "size": 40,
@@ -72,11 +94,12 @@
     {"hero": 13, "nick": "СумеречныйПисарь", "cls": "necromancer", "level": 16, "power": 1290, "role": "novice", "online": true, "joined": "2026-03-06T10:00:00Z"}
   ],
   "account": {
-    "account": {"login": "preview", "displayName": "Игрок превью"},
+    "account": {"login": "preview", "id": 1, "displayName": "Игрок превью"},
     "access": true,
-    "roles": ["player"],
-    "can": ["style.preview"],
-    "premium": {"tier": 0}
+    "can": ["play", "mine.play", "arena.play", "auction.play", "anvil.play", "shops.play", "storage.play", "tavern.play", "tavern.heal", "chat.moderate", "news.moderate", "journal.any", "arena.bots", "style.preview", "access.grant", "channels.add", "premium.grant", "admin.panel", "game.pause", "hero.grant", "hero.admin", "badges.grant", "news.write", "world.edit", "premium", "premium.plus"],
+    "open": [],
+    "rev": 1,
+    "premium": {"tier": 0, "until": null}
   },
   "channels": {
     "legion": {"displayName": "Легион", "heroes": 13, "daytime": "day"},
@@ -107,14 +130,42 @@
     "more": false
   },
   "post": {
-    "tab": "system",
     "letters": [
-      {"id": 101, "at": "2026-12-07T12:00:00Z", "kind": "system", "from": "Игра", "title": "Награда за вход", "text": "Забери ежедневную награду.", "coins": 250, "items": [], "read": false},
-      {"id": 102, "at": "2026-12-07T10:30:00Z", "kind": "guild", "from": "Стражи Легиона", "title": "Новости гильдии", "text": "Сегодня собираемся на арену.", "coins": 0, "items": [], "read": false}
-    ],
-    "unread": {"system": 1, "fight": 0, "guild": 1, "player": 0},
-    "more": false, "total": 2, "max": 20
+      {"id": 101, "at": "2026-12-07T12:00:00Z", "until": "2027-12-07T12:00:00Z", "kind": "game", "from": "Игра", "title": "Награда за вход", "text": "Забери ежедневную награду.", "coins": 250, "tokens": 0, "items": [], "took": false, "read": false},
+      {"id": 102, "at": "2026-12-07T10:30:00Z", "until": "2027-12-07T10:30:00Z", "kind": "guild", "from": "Стражи Легиона", "title": "Новости гильдии", "text": "Сегодня собираемся на арену.", "coins": 0, "tokens": 0, "items": [], "took": false, "read": false},
+      {"id": 103, "at": "2026-12-06T16:00:00Z", "until": "2027-12-06T16:00:00Z", "kind": "player", "from": "Искра", "title": "Подарок", "text": "Держи припасы в дорогу.", "coins": 0, "tokens": 0, "items": [{"id": 1001, "item": "honey_cake", "enh": 0, "n": 3}], "took": false, "read": false},
+      {"id": 104, "at": "2026-12-05T19:00:00Z", "until": "2027-12-05T19:00:00Z", "kind": "fight", "from": "Арена", "title": "Итог боя", "text": "Твой отряд отстоял защиту.", "coins": 40, "tokens": 1, "items": [], "took": false, "read": true}
+    ]
   },
+  "store": {
+    "size": 30,
+    "buys": 0,
+    "coins": 500,
+    "items": [{"id": 39, "item": "oak_shield", "enh": 1, "place": "store", "n": 1}],
+    "ores": [{"id": 40, "item": "ore_iron", "enh": 0, "place": "ore", "n": 50}]
+  },
+  "auction": [
+    {"item": "iron_sword", "enh": 3, "price": 120, "buyout": 400, "seller": "Искра"},
+    {"item": "apollo_bow", "enh": 1, "price": 300, "buyout": 900, "seller": "ЗолотаяСтрела"},
+    {"item": "potion_hp", "n": 5, "price": 60, "seller": "Травница"}
+  ],
+  "news": [
+    {"id": 1, "title": "Локальное превью", "tags": ["update"], "at": "2026-12-26T12:00:00Z", "likes": 3, "comments": 0, "html": "<p>Все окна превью доступны. Изменения хранятся до перезапуска сервера.</p>"}
+  ],
+  "friends": {
+    "friends": [{"acc": 4, "nick": "Искра", "seen": "2026-12-26T12:00:00Z", "on": null, "gift": false}],
+    "incoming": [{"acc": 8, "nick": "МеднаяЛиса", "at": "2026-12-25T12:00:00Z"}],
+    "outgoing": [],
+    "where": false,
+    "gifts": 0
+  },
+  "mineQuests": {
+    "d": [{"id": "d1", "text": "Разбей 5 камней", "goal": 5, "prog": 5, "coins": 50, "done": true, "got": false, "min": 1}],
+    "w": [{"id": "w1", "text": "Добудь 100 руды", "goal": 100, "prog": 20, "coins": 500, "done": false, "got": false, "min": 1}]
+  },
+  "guildRequests": [
+    {"hero": 14, "nick": "Новобранец", "cls": "archer", "level": 5, "power": 320, "at": "2026-12-25T18:00:00Z"}
+  ],
   "squad": {"id": 11, "tag": "LEG", "members": [1, 2]},
   "arena": {
     "me": {

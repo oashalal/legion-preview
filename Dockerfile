@@ -9,7 +9,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt \
     && adduser -D -H -u 10001 preview \
     && install -d -o preview -g preview /app/.preview-cache
-COPY server.py preview-data.json .
+COPY server.py game.py preview-data.json ./
 
 USER preview
 EXPOSE 4173

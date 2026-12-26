@@ -27,9 +27,10 @@ The beta site's original API endpoints are inaccessible to this project and retu
 
 ## Project-specific facts
 
-- `server.py` serves the upstream HTML shell, proxies static resources, emulates API endpoints, implements a limited WebSocket protocol, and serves the `/cache` utility page.
+- `server.py` serves the upstream HTML shell, proxies static resources, carries HTTP and WebSocket traffic, and serves the `/cache` utility page.
+- `game.py` emulates the API: fixture-backed GET responses, commands, live frames, and in-memory state that resets on restart.
 - `compose.yaml` publishes the service on `127.0.0.1` and mounts a named volume at `/app/.preview-cache`.
 - `PREVIEW_PORT` controls the host-side published port in Compose. The application listens on container port `4173` by default; `PORT` controls the Python server's listening port when running it directly or configuring the container environment.
 - `ORIGIN_TTL_MINUTES` controls cached HTML and static assets from the original site. `BAKE_TTL_MINUTES` controls cached objects proxied from the Yandex Cloud bake path. A value of `0` disables caching for that source.
 - `/cache` shows cache statistics and provides the service's cache-reset form. Its page is local service UI, not part of the original game site.
-- Fixture account, hero, guild, arena, and other preview data live in `preview-data.json`, which `server.py` loads at startup. Item IDs are taken from the client catalog, but the inventory and player records are local fixtures.
+- Fixture account, hero, guild, arena, and other preview data live in `preview-data.json`, which `game.py` loads at startup. Item IDs are taken from the client catalog, but the inventory and player records are local fixtures.
