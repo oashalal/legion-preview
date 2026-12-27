@@ -29,7 +29,7 @@ from websockets.http11 import Request as WebSocketRequest
 from websockets.protocol import OPEN
 from websockets.server import ServerProtocol
 
-from game import Game
+from game import SPACE, Game
 
 
 ORIGIN = "https://legiongame.gg"
@@ -477,7 +477,7 @@ button {{ font: inherit; padding: .45rem .8rem; cursor: pointer; }}
                 "world": {"id": "main", "map": "m1", "season": 1, "mode": "offline", "params": {}},
                 "rev": 1,
                 "owners": {},
-                "space": 1,
+                "space": SPACE,
                 "phase": "season",
                 "startedAt": 1797032934731,
                 "planEnd": None,
