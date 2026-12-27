@@ -30,6 +30,10 @@ STYLES = ("legion", "cats", "monkeys", "veggies", "42brothers", "cherts", "ugabu
 SPACE = 1
 
 DOOR_RADIUS = 90
+# Spawn point in the coordinates of the tavern map, not of the city.
+TAVERN_SPAWN = (130, 482)
+# Kept with a connection's subscriptions while it shows the tavern scene.
+TAVERN_SCENE = ("scene", "tavern")
 DOORS = {
     "camp": {
         "storage": (330, 838), "magic": (722, 848), "forge": (1090, 840),
@@ -1472,6 +1476,13 @@ class Game:
         kind = message.get("t")
         room = message.get("room")
         key = self.hero["key"]
+        if kind == "town" and message.get("place") == "tavern":
+            subscriptions.add(TAVERN_SCENE)
+            return [{"k": "tf", "d": [[key, *TAVERN_SPAWN]], "me": key,
+                     "now": self.town_now(message.get("ch")), "sp": SPACE, "mode": "offline",
+                     "tavern": self.hero["tv"]["n"], "cnt": []}]
+        if kind == "town" or kind == "leave":
+            subscriptions.discard(TAVERN_SCENE)
         # Districts and the mine send the same request with "place" and are not emulated.
         if kind == "town" and "place" not in message:
             return [{"k": "tf", "d": [[key, self.hero["pl"]["x"], self.hero["pl"]["y"]]],
@@ -1479,8 +1490,10 @@ class Game:
         if kind == "go":
             path = message.get("path")
             x, y = path[-1]
-            self.hero["pl"].update(x=int(x), y=int(y))
-            self.leave_rooms()
+            # Steps inside the tavern must not move the hero around the city.
+            if not (self.in_tavern and TAVERN_SCENE in subscriptions):
+                self.hero["pl"].update(x=int(x), y=int(y))
+                self.leave_rooms()
             return [{"k": "td", "d": [[key, "go", path, self.town_now(message.get("ch"))]]}]
         if kind == "cmd":
             status, payload = self.command(message.get("cmd"), message.get("args"), message.get("req"))
