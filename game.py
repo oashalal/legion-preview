@@ -26,6 +26,9 @@ DAY_PARTS_MS = {name: minute * 60_000 for name, minute in
 
 STYLES = ("legion", "cats", "monkeys", "veggies", "42brothers", "cherts", "ugabugi")
 
+# The world version: positions older than the world send the client to the map.
+SPACE = 1
+
 DOOR_RADIUS = 90
 DOORS = {
     "camp": {
@@ -108,6 +111,10 @@ class Game:
         self.next_item = 1 + max(item["id"] for item in self.bag["items"] + self.store["items"]
                                  + self.store["ores"])
         self.sleep_until = None
+        # The client opens the mine or the tavern by itself when the hero view
+        # says the hero is inside, so these are reported only after entering.
+        self.in_mine = False
+        self.in_tavern = False
         self.journal = []
 
         summary = {field: self.hero[field] for field in ("nick", "cls", "level", "power")}
@@ -186,6 +193,12 @@ class Game:
         return {item["slot"]: {field: item[field] for field in ("id", "item", "enh")}
                 for item in self.bag["items"] if item["place"] == "worn"}
 
+    def place(self):
+        return {**self.hero["pl"], "sp": SPACE}
+
+    def leave_rooms(self):
+        self.in_mine = self.in_tavern = False
+
     def hero_view(self):
         left = self.sleep_left()
         return {
@@ -194,7 +207,10 @@ class Game:
             "bagUsed": self.bag_view()["used"],
             "bagSize": self.bag["size"],
             "door": self.door(),
-            "tv": {"n": self.hero["tv"]["n"], "left": left},
+            "pl": self.place(),
+            "mn": {**self.hero["mn"], "at": self.hero["mn"]["at"] if self.in_mine else None},
+            "tv": {"n": self.hero["tv"]["n"], "z": left}
+                  if self.in_tavern or left is not None else None,
         }
 
     def me(self):
@@ -211,7 +227,7 @@ class Game:
     def service_frame(self):
         return {
             "k": "svc",
-            "world": {"id": "main", "rev": 1, "space": 1},
+            "world": {"id": "main", "rev": 1, "space": SPACE},
             "rev": self.account["rev"],
             "open": self.account["open"],
             "can": self.account["can"],
@@ -517,7 +533,8 @@ class Game:
             raise GameError("Вы здоровы")
 
     def cmd_tavernEnter(self, args):
-        return {"tv": self.hero_view()["tv"]}
+        self.in_mine, self.in_tavern = False, True
+        return {"n": self.hero["tv"]["n"]}
 
     def cmd_tavernEat(self, args):
         heal = DISH_HEAL[args.get("dish")]
@@ -537,6 +554,8 @@ class Game:
         return {"hp": self.hero["hp"]}
 
     def cmd_tavernLeave(self, args):
+        self.sleep_until = None
+        self.in_tavern = False
         return {}
 
     # mine
@@ -598,8 +617,11 @@ class Game:
 
     def cmd_mineEnter(self, args):
         self.finish_dig()
-        m, fl = number(args.get("m")), number(args.get("fl"))
+        # The town scene enters without arguments: resume at the saved floor.
+        saved_m, saved_fl = self.hero["mn"]["at"] or [1, 1]
+        m, fl = number(args.get("m"), saved_m), number(args.get("fl"), saved_fl)
         self.hero["mn"]["at"] = [m, fl]
+        self.in_mine, self.in_tavern = True, False
         return {"at": [m, fl], "depth": fl, "mn": self.hero["mn"], "dayMs": self.day_ms,
                 "dayCap": DAY_CAP_MS, "dig": self.dig, "loot": self.take_loot(), "q": self.quests}
 
@@ -1218,7 +1240,7 @@ class Game:
             for m in self.team(self.squad)
         ]
         return {"g": self.data["squad"]["id"], "me": self.hero["key"], "lead": self.squad[0],
-                "members": members, "pl": self.hero["pl"], "mv": 0, "inv": []}
+                "members": members, "pl": self.place(), "mv": 0, "inv": []}
 
     def group_changed(self):
         self.outbox.append((None, {"k": "grp"}))
@@ -1408,7 +1430,8 @@ class Game:
             city = "edge" if self.hero["pl"]["t"] == "camp" else "camp"
             x, y = ARRIVAL[city]
             self.hero["pl"] = {"t": city, "x": x, "y": y}
-        return 200, response({"place": deepcopy(self.hero["pl"])})
+        self.leave_rooms()
+        return 200, response({"place": self.place()})
 
     def change_friends(self, acc, action):
         lists = [self.friends[name] for name in ("friends", "incoming", "outgoing")]
@@ -1457,6 +1480,7 @@ class Game:
             path = message.get("path")
             x, y = path[-1]
             self.hero["pl"].update(x=int(x), y=int(y))
+            self.leave_rooms()
             return [{"k": "td", "d": [[key, "go", path, self.town_now(message.get("ch"))]]}]
         if kind == "cmd":
             status, payload = self.command(message.get("cmd"), message.get("args"), message.get("req"))
@@ -1469,6 +1493,8 @@ class Game:
             subscriptions.add(("mine", frame["key"]))
             return [frame]
         if kind == "unsub":
+            if message.get("obj") == "mine":
+                self.in_mine = False
             wanted = message.get("key")
             subscriptions.difference_update(
                 {s for s in subscriptions
