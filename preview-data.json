@@ -96,7 +96,7 @@
   "account": {
     "account": {"login": "preview", "id": 1, "displayName": "Игрок превью"},
     "access": true,
-    "can": ["play", "mine.play", "arena.play", "auction.play", "anvil.play", "shops.play", "storage.play", "tavern.play", "tavern.heal", "chat.moderate", "news.moderate", "journal.any", "arena.bots", "style.preview", "access.grant", "channels.add", "premium.grant", "admin.panel", "game.pause", "hero.grant", "hero.admin", "badges.grant", "news.write", "world.edit", "premium", "premium.plus"],
+    "can": ["play", "mine.play", "arena.play", "auction.play", "anvil.play", "shops.play", "storage.play", "tavern.play", "tavern.heal", "pack.play", "tavern.dice", "tavern.wrestle", "tavern.fint", "guild.mark", "fish.play", "chat.moderate", "news.moderate", "journal.any", "arena.bots", "style.preview", "access.grant", "channels.add", "premium.grant", "admin.panel", "game.pause", "hero.grant", "hero.admin", "badges.grant", "news.write", "world.edit", "premium", "premium.plus"],
     "open": [],
     "rev": 1,
     "premium": {"tier": 0, "until": null}
@@ -186,5 +186,6 @@
     "mine": []
   },
   "arenaLog": {"wins": 2, "losses": 1, "isNew": false, "rows": []},
-  "lookingForSquad": [4, 6, 12, 13]
+  "lookingForSquad": [4, 6, 12, 13],
+  "fishing": {"pail": [{"n": 1, "fish": "roach", "g": 180}, {"n": 2, "fish": "roach", "g": 240}, {"n": 3, "fish": "roach", "g": 310}, {"n": 4, "fish": "crucian", "g": 420}, {"n": 5, "fish": "crucian", "g": 510}, {"n": 6, "fish": "perch", "g": 330}, {"n": 7, "fish": "perch", "g": 640}, {"n": 8, "fish": "bream", "g": 1400}, {"n": 9, "fish": "pike", "g": 3200}, {"n": 10, "fish": "gudgeon", "g": 60}, {"n": 11, "fish": "gudgeon", "g": 75}, {"n": 12, "fish": "gudgeon", "g": 90}, {"n": 13, "fish": "hall_carp", "g": 2100}, {"n": 14, "fish": "hall_carp", "g": 2600}], "best": {"roach": 310, "crucian": 510, "perch": 640, "bream": 1400, "pike": 3200, "gudgeon": 90, "hall_carp": 2600}, "gear": {"levels": {"meadow": [2, 1, 0, 0, 1]}, "kits": [["meadow", "meadow", null, null, "meadow"], [null, null, null, null, null], [null, null, null, null, null]], "cur": 0, "given": {}}}
 }
