@@ -44,7 +44,7 @@ DOORS = {
         "trainer": (684, 1070), "board": (3820, 1352), "mine": (4400, 1108),
         "storage": (4172, 1732), "forge": (4040, 2340), "anvil": (4412, 2374),
         "shop": (1440, 2544), "tent": (832, 2582), "tavern": (2330, 2656),
-        "guild": (3070, 2668), "gate": (2635, 2960),
+        "guild": (3070, 2668), "gate": (2635, 2960), "fisher": (1186, 2548),
     },
 }
 ARRIVAL = {"camp": (1600, 1100), "edge": (2635, 2960)}
@@ -61,6 +61,81 @@ MINE_CELLS = {
 }
 POST_TABS = ("fight", "guild", "player", "system")
 ROLES = ("leader", "lead", "trusted", "novice")
+
+# Fishing. The bite arrives on a fixed schedule and the catch is always from the
+# meadow town water. The fight itself is replayed from the client's key presses.
+FISH_REGION = "meadow"
+FISH_CAST_CAP = 30
+FISH_CAST_MS = 600_000
+FISH_NIB_S, FISH_BITE_S, FISH_HOOK_S = 1.5, 3.0, 2.5
+FISH_SPEC = {"need": 5, "tired": 0, "zone": [0.3, 0.7], "pull": 0.02, "often": 0.35,
+             "warn": 0.6, "jerk": 0.25, "back": 0.3, "line": 0.97}
+# Fish of the meadow town water: id -> weight range in grams.
+FISH_WEIGHTS = {"roach": (100, 400), "crucian": (200, 700), "perch": (100, 900),
+                "bream": (400, 2500), "pike": (900, 6000), "hall_carp": (1000, 4000),
+                "gudgeon": (30, 120)}
+FISH_PARTS = ("rod", "reel", "line", "hook", "float")
+# (fish, coins) for the levels 1-4 of a part.
+FISH_CRAFT = ((5, 100), (8, 300), (12, 800), (18, 1500))
+
+
+def fish_random(seed):
+    """The seeded generator the client uses for a fight (FNV-1a and mulberry32)."""
+    state = 0x811C9DC5
+    for char in str(seed):
+        state = (state ^ ord(char)) * 0x1000193 & 0xFFFFFFFF
+    state = state or 1
+
+    def roll():
+        nonlocal state
+        state = (state + 0x6D2B79F5) & 0xFFFFFFFF
+        t = (state ^ state >> 15) * (state | 1) & 0xFFFFFFFF
+        t ^= (t + (t ^ t >> 7) * (t | 61)) & 0xFFFFFFFF
+        return (t ^ t >> 14) / 0x100000000
+
+    return roll
+
+
+def fish_fight(seed, spec, presses):
+    """Replay a fight at 60 steps per second: "won", "break", "slack" or "late"."""
+    roll, dt = fish_random(seed), 1 / 60
+    tension, pull, left, direction, phase, tired = 0.5, 0.0, 1.2, 0, "ready", spec["tired"]
+    low, high = spec["zone"]
+    held, queue = 0, list(presses)
+    for step in range(9000):
+        while queue and queue[0][0] <= step:
+            held = queue.pop(0)[1]
+        pull += ((0.42 if held else -0.38) - pull) * 0.16
+        tension += pull * dt
+        if phase == "ready":
+            tension = max(0.2, min(0.8, tension))
+            left -= dt
+            if left <= 0:
+                phase = "calm"
+            continue
+        tension += spec["pull"] * dt
+        if phase == "calm":
+            if roll() < spec["often"] * dt:
+                phase, left = "warn", spec["warn"]
+                direction = -1 if roll() < spec["back"] else 1
+        elif phase == "warn":
+            left -= dt
+            if left <= 0:
+                phase, left = "jerk", 0.35 + 0.35 * roll()
+        else:
+            tension += direction * spec["jerk"] * (1 if (direction > 0) == bool(held) else 0.4) * dt
+            left -= dt
+            if left <= 0:
+                phase, direction = "calm", 0
+        outside = -0.15 if tension > high else -0.35 if tension < low else 1
+        tired = max(0, tired + outside * dt)
+        if tension >= spec["line"]:
+            return "break"
+        if tension <= 0:
+            return "slack"
+        if tired >= spec["need"]:
+            return "won"
+    return "late"
 
 
 class GameError(Exception):
@@ -161,6 +236,13 @@ class Game:
         self.loot = None
         self.day_ms = 0
         self.quests = data["mineQuests"]
+
+        self.fishing = data["fishing"]
+        self.fish_seq = max((fish["n"] for fish in self.fishing["pail"]), default=0)
+        self.casts_left = FISH_CAST_CAP
+        self.casts_next = None
+        self.cast = None
+        self.fish_timers = []
 
     # -- shared views ---------------------------------------------------------
 
@@ -690,6 +772,195 @@ class Game:
     def cmd_mineWeek(self, args):
         m, fl = self.hero["mn"]["at"] or [1, 1]
         return {"wk": self.week(), "rows": [[m, 1, 42.0, fl]], "here": [m, fl]}
+
+    # fishing
+
+    def casts(self):
+        """Casts left and the milliseconds until the next refill."""
+        now = now_ms()
+        while self.casts_next is not None and now >= self.casts_next:
+            self.casts_left += 1
+            self.casts_next = (None if self.casts_left >= FISH_CAST_CAP
+                               else self.casts_next + FISH_CAST_MS)
+        left = {"left": self.casts_left}
+        if self.casts_next is not None:
+            left["next"] = self.casts_next - now
+        return left
+
+    def fish_view(self):
+        return {
+            "now": now_ms(), "town": self.hero["pl"]["t"], "land": FISH_REGION,
+            "nature": FISH_REGION, "door": True, "coins": self.hero["coins"],
+            "pail": self.fishing["pail"], "gear": self.fishing["gear"], "casts": self.casts(),
+            "best": self.fishing["best"],
+        }
+
+    def fish_window(self):
+        return self.window({"fish": self.fish_view()})
+
+    def stop_fish_timers(self):
+        for timer in self.fish_timers:
+            timer.cancel()
+        self.fish_timers = []
+
+    def push_fish(self, n, **event):
+        with self.lock:
+            cast = self.cast
+            if cast is None or cast["n"] != n or "seed" in cast:
+                return
+            if "bite" in event:
+                cast["bitten"] = time()
+            if "away" in event:
+                self.cast = None
+                event["away"] = {"casts": self.casts()}
+            self.outbox.append((None, {"k": "fish", "n": n, **event}))
+        self.flush()
+
+    def cmd_fishCast(self, args):
+        self.casts()
+        if not self.casts_left:
+            raise GameError("Забросы кончились")
+        force = args.get("force")
+        if isinstance(force, bool) or not isinstance(force, (int, float)) or not 0 <= force <= 1:
+            raise GameError("Некорректные аргументы")
+        self.casts_left -= 1
+        self.casts_next = self.casts_next or now_ms() + FISH_CAST_MS
+        self.stop_fish_timers()
+        self.fish_seq += 1
+        n = self.fish_seq
+        self.cast = {"n": n, "bitten": None}
+        for delay, event in ((FISH_NIB_S, {"nib": 400}), (FISH_BITE_S, {"bite": True}),
+                             (FISH_BITE_S + FISH_HOOK_S, {"away": True})):
+            timer = Timer(delay, self.push_fish, (n,), event)
+            timer.daemon = True
+            timer.start()
+            self.fish_timers.append(timer)
+        zone = "far" if force >= 0.8 else "mid" if force >= 0.4 else "near"
+        return {"n": n, "zone": zone, "casts": self.casts()}
+
+    def current_cast(self, args):
+        if self.cast is None or self.cast["n"] != args.get("n"):
+            raise GameError("Заброс уже закончился")
+        return self.cast
+
+    def cmd_fishHook(self, args):
+        cast = self.current_cast(args)
+        self.stop_fish_timers()
+        if cast["bitten"] is None:
+            self.cast = None
+            return {"why": "early", "casts": self.casts()}
+        cast["seed"] = f"preview-{cast['n']}"
+        return {"seed": cast["seed"], "spec": FISH_SPEC, "perfect": time() - cast["bitten"] < 0.8}
+
+    def cmd_fishLand(self, args):
+        cast = self.current_cast(args)
+        presses = args.get("presses")
+        if "seed" not in cast or not isinstance(presses, list) or len(presses) > 2000:
+            raise GameError("Некорректные аргументы")
+        end = fish_fight(cast["seed"], FISH_SPEC, presses)
+        self.cast = None
+        reply = {"n": cast["n"], "end": end, "casts": self.casts()}
+        if end == "won":
+            fish = list(FISH_WEIGHTS)[cast["n"] % len(FISH_WEIGHTS)]
+            low, high = FISH_WEIGHTS[fish]
+            grams = low + int((high - low) * fish_random(cast["seed"] + fish)())
+            best = self.fishing["best"].get(fish)
+            caught = {"n": cast["n"], "fish": fish, "g": grams}
+            self.fishing["pail"].append(dict(caught))
+            if best is None:
+                caught["first"] = True
+            elif grams > best:
+                caught["record"] = True
+            self.fishing["best"][fish] = max(grams, best or 0)
+            reply["fish"] = caught
+        return reply
+
+    def cmd_fishShoo(self, args):
+        return {"casts": self.casts()}
+
+    def take_fish(self, ids):
+        """Fish of the pail by their numbers; all of them or an error."""
+        if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
+            raise GameError("Некорректные аргументы")
+        chosen = [fish for fish in self.fishing["pail"] if fish["n"] in ids]
+        if len(chosen) != len(ids):
+            raise GameError("Этой рыбы уже нет в ведре")
+        return chosen
+
+    def drop_fish(self, chosen):
+        self.fishing["pail"][:] = [fish for fish in self.fishing["pail"] if fish not in chosen]
+
+    def cmd_fishSell(self, args):
+        chosen, total = self.take_fish(args.get("ids")), number(args.get("sum"))
+        self.drop_fish(chosen)
+        self.earn(total)
+        return self.fish_window()
+
+    def craft_target(self, args):
+        """The part being made: (region, part index, current level, fish still needed)."""
+        region, part = args.get("set"), args.get("part")
+        if not isinstance(region, str) or part not in FISH_PARTS:
+            raise GameError("Некорректные аргументы")
+        gear, index = self.fishing["gear"], FISH_PARTS.index(part)
+        level = gear["levels"].get(region, [0] * 5)[index]
+        if level >= len(FISH_CRAFT) or args.get("level") != level + 1:
+            raise GameError("Этот уровень сделать нельзя")
+        given = gear["given"].get(region, [0] * 5)[index]
+        return region, index, level, FISH_CRAFT[level][0] - given
+
+    def cmd_fishGive(self, args):
+        region, index, _, needed = self.craft_target(args)
+        chosen = self.take_fish(args.get("ids"))
+        if len(chosen) > needed:
+            raise GameError("Столько рыбы не нужно")
+        self.drop_fish(chosen)
+        self.fishing["gear"]["given"].setdefault(region, [0] * 5)[index] += len(chosen)
+        return self.fish_window()
+
+    def cmd_fishCraft(self, args):
+        region, index, level, needed = self.craft_target(args)
+        chosen = self.take_fish(args.get("ids")) if needed else []
+        if len(chosen) != needed:
+            raise GameError("Мало рыбы")
+        self.pay(FISH_CRAFT[level][1])
+        self.drop_fish(chosen)
+        gear = self.fishing["gear"]
+        gear["levels"].setdefault(region, [0] * 5)[index] = level + 1
+        gear["given"].setdefault(region, [0] * 5)[index] = 0
+        return self.fish_window()
+
+    def cmd_fishRig(self, args):
+        gear = self.fishing["gear"]
+        cur = number(args.get("cur"))
+        if cur >= len(gear["kits"]):
+            raise GameError("Некорректные аргументы")
+        if "kit" in args:
+            kit = args["kit"]
+            if not isinstance(kit, list) or len(kit) != len(FISH_PARTS) or any(
+                    region is not None and not gear["levels"].get(region, [0] * 5)[index]
+                    for index, region in enumerate(kit)):
+                raise GameError("Эта деталь ещё не сделана")
+            gear["kits"][cur] = kit
+        gear["cur"] = cur
+        return self.window({"gear": gear, "fish": self.fish_view()})
+
+    # tavern tables
+
+    def mini_view(self):
+        """The lobby of the tavern tables. Matches themselves are not emulated."""
+        game = {"all": 0, "npc": 0, "max": 20, "npcMax": 20}
+        return {
+            "me": {"hero": self.hero["key"], "coins": self.hero["coins"],
+                   "level": self.hero["level"], "mute": False, "on": None,
+                   "at": {"n": self.hero["tv"]["n"]} if self.in_tavern else None,
+                   "games": {name: game for name in ("dice", "wrestle", "fint")}},
+            "table": None, "last": None, "ask": None, "foe": None,
+        }
+
+    def no_matches(self, args):
+        raise GameError("Партии за столами в превью пока не эмулируются")
+
+    cmd_miniOpen = cmd_miniCall = no_matches
 
     # post
 
@@ -1340,6 +1611,11 @@ class Game:
             return response({"got": {}, "level": hero["level"], "rar": 0, "inGuild": True,
                              "arenaWins": self.arena["me"]["today"]["wins"], "title": None,
                              "seenAt": 0, "pins": [], "own": []})
+
+        if path == "/api/game/fish":
+            return response(self.fish_view())
+        if path == "/api/mini":
+            return response(self.mini_view())
 
         if path == "/api/post/count":
             return response({"unread": sum(self.post_unread().values()), "level": hero["level"]})
